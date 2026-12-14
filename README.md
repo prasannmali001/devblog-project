@@ -18,22 +18,22 @@ Most blogging sites either feel bloated or lack developer-friendly tools. **DevB
 
 ```mermaid
 flowchart TB
-    subgraph Client ["💻 Frontend — React 18 + Vite + TypeScript"]
-        UI["UI Modals & Feeds<br/>(ArticleGrid, ArticleModal, WriteModal)"]
-        MediaUI["Media Pickers<br/>(CoverImagePicker, InsertImageModal)"]
-        BotUI["DevBot AI Chat<br/>(DevBotChat.tsx)"]
-        Bridge["Data & Storage Layer<br/>(src/lib/supabase.ts, socialStore.ts, storage.ts)"]
+    subgraph Client ["Frontend - React 18 + Vite + TypeScript"]
+        UI["UI Modals and Feeds\n(ArticleGrid, ArticleModal, WriteModal)"]
+        MediaUI["Media Pickers\n(CoverImagePicker, InsertImageModal)"]
+        BotUI["DevBot AI Chat\n(DevBotChat.tsx)"]
+        Bridge["Data and Storage Layer\n(supabase.ts, socialStore.ts, storage.ts)"]
     end
 
-    subgraph Supabase ["☁️ Supabase Serverless Backend"]
-        Auth["🔐 Supabase Auth<br/>(Email/Password & JWT Sessions)"]
-        DB[("🗄️ PostgreSQL Database<br/>profiles, articles, comments,<br/>likes, bookmarks, follows")]
-        RLS["🛡️ Row Level Security (RLS)<br/>(Public Read / Author-Only Edit & Delete)"]
-        Bucket["🖼️ Supabase Storage<br/>(Public Bucket: 'article-media')"]
+    subgraph Supabase ["Supabase Serverless Backend"]
+        Auth["Supabase Auth\n(Email/Password and JWT)"]
+        DB[("PostgreSQL Database\nprofiles, articles, comments, likes")]
+        RLS["Row Level Security\n(Public Read / Author-Only Write)"]
+        Bucket["Supabase Storage\n(Public Bucket: article-media)"]
     end
 
-    subgraph AI ["✨ External AI Service"]
-        Gemini["🤖 Google AI Studio<br/>(Gemini 2.5 Flash via @google/genai)"]
+    subgraph AI ["External AI Service"]
+        Gemini["Google AI Studio\n(Gemini 2.5 Flash via @google/genai)"]
     end
 
     UI <--> Bridge
@@ -41,5 +41,5 @@ flowchart TB
     Bridge <-->|HTTPS / REST| Auth
     Bridge <-->|Protected by RLS| RLS
     RLS <--> DB
-    Bridge <-->|Upload & Public URLs| Bucket
-    BotUI <-->|Direct SDK Prompting| Gemini
+    Bridge <-->|Upload and Public URLs| Bucket
+    BotUI <-->|Direct SDK Prompting| Gemini  
