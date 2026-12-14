@@ -11,6 +11,7 @@ import {
   Sparkles,
   Award,
   Search,
+  Edit3,
 } from 'lucide-react';
 import { Article } from '../data/articles';
 import { UserProfile } from '../data/mockSocialData';
@@ -31,6 +32,7 @@ interface AnalyticsModalProps {
   };
   getArticleCommentsCount: (articleId: string) => number;
   onOpenArticle: (article: Article) => void;
+  onOpenEditArticle?: (article: Article) => void;
   onOpenWrite: () => void;
 }
 
@@ -41,6 +43,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
   analyticsData,
   getArticleCommentsCount,
   onOpenArticle,
+  onOpenEditArticle,
   onOpenWrite,
 }) => {
   const [filterQuery, setFilterQuery] = useState('');
@@ -246,16 +249,31 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                             {commentsCount}
                           </td>
                           <td className="py-3.5 px-4 text-right">
-                            <button
-                              onClick={() => {
-                                onClose();
-                                onOpenArticle(art);
-                              }}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
-                            >
-                              <span>View</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
+                            <div className="flex items-center justify-end gap-2">
+                              {onOpenEditArticle && (
+                                <button
+                                  onClick={() => {
+                                    onClose();
+                                    onOpenEditArticle(art);
+                                  }}
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-blue-600 transition"
+                                  title="Edit article"
+                                >
+                                  <Edit3 className="w-3 h-3 text-slate-400" />
+                                  <span>Edit</span>
+                                </button>
+                              )}
+                              <button
+                                onClick={() => {
+                                  onClose();
+                                  onOpenArticle(art);
+                                }}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                              >
+                                <span>View</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );

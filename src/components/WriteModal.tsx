@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   PenTool,
@@ -9,7 +9,6 @@ import {
   Loader2,
   Lock,
   ShieldAlert,
-  Image as ImageIcon,
   Sparkles,
   Clock,
 } from 'lucide-react';
@@ -17,6 +16,9 @@ import { Article } from '../data/articles';
 import { supabase, isSupabaseConfigured, CATEGORY_META, mapDbArticleToArticle } from '../lib/supabase';
 import { UserProfile } from '../data/mockSocialData';
 import { User as SupabaseUser } from '@supabase/supabase-js';
+import { CoverImagePicker } from './CoverImagePicker';
+import { MarkdownToolbar } from './MarkdownToolbar';
+import { InsertImageModal } from './InsertImageModal';
 
 interface WriteModalProps {
   isOpen: boolean;
@@ -25,25 +27,9 @@ interface WriteModalProps {
   currentUser?: SupabaseUser | null;
   currentProfile?: UserProfile;
   onError?: (message: string) => void;
+  onShowToast?: (message: string) => void;
+  onOpenLightbox?: (url: string, title?: string) => void;
 }
-
-const PRESET_COVERS: Record<Article['category'], string[]> = {
-  Web: [
-    'https://images.unsplash.com/photo-1633356122544-f134324a6cee?w=800&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=800&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=800&auto=format&fit=crop&q=80',
-  ],
-  Python: [
-    'https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=800&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1515879218367-8466d910aaa4?w=800&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1504639725590-34d0984388bd?w=800&auto=format&fit=crop&q=80',
-  ],
-  'AI/ML': [
-    'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=800&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?w=800&auto=format&fit=crop&q=80',
-  ],
-};
 
 export const WriteModal: React.FC<WriteModalProps> = ({
   isOpen,
@@ -52,6 +38,8 @@ export const WriteModal: React.FC<WriteModalProps> = ({
   currentUser,
   currentProfile,
   onError,
+  onShowToast,
+  onOpenLightbox,
 }) => {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<Article['category']>('Web');
@@ -60,6 +48,8 @@ export const WriteModal: React.FC<WriteModalProps> = ({
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isInsertImageOpen, setIsInsertImageOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Derive locked author display name
   const authorDisplayName = useMemo(() => {
@@ -92,13 +82,6 @@ export const WriteModal: React.FC<WriteModalProps> = ({
     };
   }, [title, excerpt, content]);
 
-  // Set default cover when category changes
-  useEffect(() => {
-    if (!coverImage || PRESET_COVERS.Web.includes(coverImage) || PRESET_COVERS.Python.includes(coverImage) || PRESET_COVERS['AI/ML'].includes(coverImage)) {
-      setCoverImage(PRESET_COVERS[category][0]);
-    }
-  }, [category]);
-
   // Reset errors when opened
   useEffect(() => {
     if (isOpen) {
@@ -109,13 +92,13 @@ export const WriteModal: React.FC<WriteModalProps> = ({
   // Handle ESC key to close modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (e.key === 'Escape' && isOpen && !isInsertImageOpen) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isInsertImageOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -127,6 +110,25 @@ export const WriteModal: React.FC<WriteModalProps> = ({
     setContent('');
     setErrorMessage(null);
     setIsSubmitting(false);
+  };
+
+  const handleInsertImageMarkdown = (markdownString: string) => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      setContent((prev) => prev + markdownString);
+      return;
+    }
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const newContent = content.substring(0, start) + markdownString + content.substring(end);
+    setContent(newContent);
+
+    setTimeout(() => {
+      textarea.focus();
+      const newCursor = start + markdownString.length;
+      textarea.setSelectionRange(newCursor, newCursor);
+    }, 0);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -252,77 +254,76 @@ export const WriteModal: React.FC<WriteModalProps> = ({
   const isUnauthenticated = !currentUser && isSupabaseConfigured;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in"
-      onClick={onClose}
-    >
+    <>
       <div
-        className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in"
+        onClick={onClose}
       >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
-              <PenTool className="w-5 h-5" />
+        <div
+          className="w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Modal Header */}
+          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex-shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+                <PenTool className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Write & Publish Article
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Publish technical tutorials, guides, and engineering deep-dives.
+                </p>
+              </div>
             </div>
+            <button
+              onClick={onClose}
+              className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded-lg transition"
+              aria-label="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Modal Form Body */}
+          <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+            {/* Unauthenticated Warning */}
+            {isUnauthenticated && (
+              <div className="flex items-center gap-2.5 p-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg animate-fade-in">
+                <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Authentication required: You must be signed in to publish an article.</span>
+              </div>
+            )}
+
+            {/* Error Notice */}
+            {errorMessage && (
+              <div className="flex items-start gap-2.5 p-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg animate-fade-in">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                <div className="flex-1">{errorMessage}</div>
+              </div>
+            )}
+
+            {/* Article Title */}
             <div>
-              <h3 className="text-lg font-bold text-slate-900">
-                Write & Publish Article
-              </h3>
-              <p className="text-xs text-slate-500">
-                Publish technical tutorials, guides, and engineering deep-dives.
-              </p>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Article Title <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  required
+                  disabled={isUnauthenticated}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Architecting Scalable Microservices with FastAPI and Celery"
+                  className="w-full pl-9 pr-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white disabled:opacity-60 disabled:cursor-not-allowed transition"
+                />
+              </div>
             </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded-lg transition"
-            aria-label="Close modal"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        {/* Modal Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
-          {/* Unauthenticated Warning */}
-          {isUnauthenticated && (
-            <div className="flex items-center gap-2.5 p-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg animate-fade-in">
-              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>Authentication required: You must be signed in to publish an article.</span>
-            </div>
-          )}
-
-          {/* Error Notice */}
-          {errorMessage && (
-            <div className="flex items-start gap-2.5 p-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg animate-fade-in">
-              <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
-              <div className="flex-1">{errorMessage}</div>
-            </div>
-          )}
-
-          {/* Article Title */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Article Title <span className="text-red-500">*</span>
-            </label>
-            <div className="relative">
-              <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                required
-                disabled={isUnauthenticated}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Architecting Scalable Microservices with FastAPI and Celery"
-                className="w-full pl-9 pr-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white disabled:opacity-60 disabled:cursor-not-allowed transition"
-              />
-            </div>
-          </div>
-
-          {/* Category & Cover Image URL Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Category selection */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -343,138 +344,125 @@ export const WriteModal: React.FC<WriteModalProps> = ({
               </div>
             </div>
 
-            {/* Cover Image URL */}
+            {/* Cover Image Selector Component */}
+            <CoverImagePicker
+              coverImage={coverImage}
+              onChange={setCoverImage}
+              category={category}
+              disabled={isUnauthenticated}
+              onShowNotification={onShowToast}
+              onOpenLightbox={onOpenLightbox}
+            />
+
+            {/* Author Name - Strictly Locked to Authenticated Profile */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Cover Image URL
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Author
+                </label>
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                  <Lock className="w-3 h-3 text-slate-400" />
+                  <span>Locked to @{authorUsername}</span>
+                </span>
+              </div>
               <div className="relative">
-                <ImageIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
-                  type="url"
-                  disabled={isUnauthenticated}
-                  value={coverImage}
-                  onChange={(e) => setCoverImage(e.target.value)}
-                  placeholder="https://images.unsplash.com/..."
-                  className="w-full pl-9 pr-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white disabled:opacity-60 disabled:cursor-not-allowed transition"
+                  type="text"
+                  readOnly
+                  value={`${authorDisplayName} (@${authorUsername})`}
+                  className="w-full pl-9 pr-3.5 py-2 text-sm bg-slate-100 border border-slate-200 rounded-lg text-slate-700 cursor-not-allowed select-none font-medium focus:outline-none"
                 />
               </div>
             </div>
-          </div>
 
-          {/* Quick preset cover picker buttons */}
-          <div className="flex items-center gap-2 pt-0.5">
-            <span className="text-[11px] font-medium text-slate-500">Preset Covers:</span>
-            <div className="flex items-center gap-1.5 overflow-x-auto">
-              {PRESET_COVERS[category].map((presetUrl, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setCoverImage(presetUrl)}
-                  className={`w-10 h-7 rounded border overflow-hidden shrink-0 transition ${
-                    coverImage === presetUrl
-                      ? 'ring-2 ring-blue-600 border-blue-600'
-                      : 'border-slate-200 opacity-70 hover:opacity-100'
-                  }`}
-                  title={`Select preset cover ${idx + 1}`}
-                >
-                  <img src={presetUrl} alt="preset" className="w-full h-full object-cover" />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Author Name - Strictly Locked to Authenticated Profile */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Author
+            {/* Short Excerpt / Description */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Short Description / Excerpt <span className="text-red-500">*</span>
               </label>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                <Lock className="w-3 h-3 text-slate-400" />
-                <span>Locked to @{authorUsername}</span>
-              </span>
-            </div>
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                readOnly
-                value={`${authorDisplayName} (@${authorUsername})`}
-                className="w-full pl-9 pr-3.5 py-2 text-sm bg-slate-100 border border-slate-200 rounded-lg text-slate-700 cursor-not-allowed select-none font-medium focus:outline-none"
+              <textarea
+                required
+                rows={2}
+                disabled={isUnauthenticated}
+                value={excerpt}
+                onChange={(e) => setExcerpt(e.target.value)}
+                placeholder="A concise 1-2 sentence executive summary displayed on cards and search..."
+                className="w-full p-3 text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white disabled:opacity-60 disabled:cursor-not-allowed transition resize-none"
               />
             </div>
-          </div>
 
-          {/* Short Excerpt / Description */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Short Description / Excerpt <span className="text-red-500">*</span>
-            </label>
-            <textarea
-              required
-              rows={2}
-              disabled={isUnauthenticated}
-              value={excerpt}
-              onChange={(e) => setExcerpt(e.target.value)}
-              placeholder="A concise 1-2 sentence executive summary displayed on cards and search..."
-              className="w-full p-3 text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white disabled:opacity-60 disabled:cursor-not-allowed transition resize-none"
-            />
-          </div>
-
-          {/* Full Article Content Body */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Full Article Content (Markdown Supported)
-              </label>
-              <div className="inline-flex items-center gap-1.5 text-[11px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md font-medium border border-blue-200/60">
-                <Clock className="w-3 h-3 text-blue-600" />
-                <span>Auto-computed: {computedMetrics.readingTime} ({computedMetrics.wordCount} words)</span>
+            {/* Full Article Content Body with Markdown Toolbar */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Full Article Content (Markdown Supported)
+                </label>
+                <div className="inline-flex items-center gap-1.5 text-[11px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md font-medium border border-blue-200/60">
+                  <Clock className="w-3 h-3 text-blue-600" />
+                  <span>Auto-computed: {computedMetrics.readingTime} ({computedMetrics.wordCount} words)</span>
+                </div>
               </div>
-            </div>
-            <div className="relative">
+
+              {/* Formatting Toolbar */}
+              <MarkdownToolbar
+                textareaRef={textareaRef}
+                content={content}
+                setContent={setContent}
+                onOpenInsertImage={() => setIsInsertImageOpen(true)}
+                disabled={isUnauthenticated}
+              />
+
               <textarea
-                rows={7}
+                ref={textareaRef}
+                rows={8}
                 disabled={isUnauthenticated}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                placeholder="Write your in-depth guide, code blocks, architecture explanations, or markdown here..."
-                className="w-full p-3 font-mono text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white disabled:opacity-60 disabled:cursor-not-allowed transition"
+                placeholder="Write your in-depth guide, code blocks, architecture explanations, or insert diagrams..."
+                className="w-full p-3 font-mono text-xs sm:text-sm bg-slate-50 border border-t-0 border-slate-300 rounded-b-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white disabled:opacity-60 disabled:cursor-not-allowed transition"
               />
             </div>
-          </div>
 
-          {/* Submit Action Button */}
-          <div className="pt-2 flex items-center justify-between gap-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition"
-            >
-              Cancel
-            </button>
+            {/* Submit Action Button */}
+            <div className="pt-2 flex items-center justify-between gap-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition"
+              >
+                Cancel
+              </button>
 
-            <button
-              type="submit"
-              disabled={isSubmitting || isUnauthenticated}
-              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-sm transition"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Publishing Article...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  <span>Publish Article</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+              <button
+                type="submit"
+                disabled={isSubmitting || isUnauthenticated}
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-sm transition"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Publishing Article...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>Publish Article</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
-    </div>
+
+      {/* In-Article Image Insertion Popup */}
+      <InsertImageModal
+        isOpen={isInsertImageOpen}
+        onClose={() => setIsInsertImageOpen(false)}
+        onInsertImage={handleInsertImageMarkdown}
+        showToast={onShowToast || onError}
+      />
+    </>
   );
 };

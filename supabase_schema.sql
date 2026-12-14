@@ -367,3 +367,37 @@ DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- =====================================================================
+-- 11. Storage Bucket & Policies for Article Media (Covers & In-Article)
+-- =====================================================================
+
+-- Create public storage bucket for article media
+INSERT INTO storage.buckets (id, name, public) 
+VALUES ('article-media', 'article-media', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+-- Allow public access to view media
+DROP POLICY IF EXISTS "Public Access" ON storage.objects;
+CREATE POLICY "Public Access" 
+ON storage.objects FOR SELECT 
+USING (bucket_id = 'article-media');
+
+-- Allow authenticated users to upload media
+DROP POLICY IF EXISTS "Authenticated users can upload media" ON storage.objects;
+CREATE POLICY "Authenticated users can upload media" 
+ON storage.objects FOR INSERT 
+WITH CHECK (bucket_id = 'article-media' AND auth.role() = 'authenticated');
+
+-- Allow users to update their own media
+DROP POLICY IF EXISTS "Users can update their own media" ON storage.objects;
+CREATE POLICY "Users can update their own media"
+ON storage.objects FOR UPDATE
+USING (bucket_id = 'article-media' AND auth.uid() = owner);
+
+-- Allow users to delete their own media
+DROP POLICY IF EXISTS "Users can delete their own media" ON storage.objects;
+CREATE POLICY "Users can delete their own media"
+ON storage.objects FOR DELETE
+USING (bucket_id = 'article-media' AND auth.uid() = owner);
+

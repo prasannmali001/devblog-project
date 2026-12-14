@@ -793,6 +793,53 @@ export function useSocialPlatform(authUser: SupabaseUser | null) {
     [articlesList, getArticleCommentsCount]
   );
 
+  // 12. Update Article (Cover image, title, content, category, etc.)
+  const updateArticle = useCallback(
+    async (updatedArticle: Article) => {
+      setArticlesList((prev) =>
+        prev.map((a) => (a.id === updatedArticle.id ? updatedArticle : a))
+      );
+
+      if (isSupabaseConfigured && authUser && !updatedArticle.id.startsWith('article-')) {
+        try {
+          await supabase
+            .from('articles')
+            .update({
+              title: updatedArticle.title,
+              category: updatedArticle.category,
+              reading_time: updatedArticle.readTime,
+              excerpt: updatedArticle.excerpt,
+              content: updatedArticle.content,
+              cover_image: updatedArticle.cover_image,
+            })
+            .eq('id', updatedArticle.id);
+        } catch (err) {
+          console.warn('Supabase update article notice:', err);
+        }
+      }
+    },
+    [authUser]
+  );
+
+  // 13. Delete Article
+  const deleteArticle = useCallback(
+    async (articleId: string, skipRemote = false) => {
+      setArticlesList((prev) => prev.filter((a) => a.id !== articleId));
+
+      if (!skipRemote && isSupabaseConfigured && authUser && !articleId.startsWith('article-')) {
+        try {
+          const { error } = await supabase.from('articles').delete().eq('id', articleId);
+          if (error) {
+            console.warn('Supabase delete article notice:', error);
+          }
+        } catch (err) {
+          console.warn('Supabase delete article notice:', err);
+        }
+      }
+    },
+    [authUser]
+  );
+
   return {
     articlesList,
     setArticlesList,
@@ -811,6 +858,8 @@ export function useSocialPlatform(authUser: SupabaseUser | null) {
     editComment,
     deleteComment,
     updateProfile,
+    updateArticle,
+    deleteArticle,
     markNotificationAsRead,
     markAllNotificationsAsRead,
     getArticleCommentsCount,
@@ -818,3 +867,4 @@ export function useSocialPlatform(authUser: SupabaseUser | null) {
     getAuthorAnalytics,
   };
 }
+

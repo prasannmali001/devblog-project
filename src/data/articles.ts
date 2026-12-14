@@ -59,6 +59,8 @@ React 19 introduces significant architectural enhancements that streamline front
 
 ### Key Innovations in React 19
 
+![React 19 Server Actions & Concurrency Architecture](https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=1200&auto=format&fit=crop&q=80)
+
 1. **Native Async Action Handling**:
 Form submissions and mutations no longer require manual \`isSubmitting\` or \`error\` states. React handles pending states natively using \`useActionState\` and \`useFormStatus\`.
 
@@ -311,6 +313,8 @@ Inject trace IDs in every incoming request header for instant observability in d
 Retrieval-Augmented Generation (RAG) bridges the gap between static foundational Large Language Models and dynamic, proprietary enterprise data. By indexing documents into high-dimensional vector embeddings, models can cite real facts with zero hallucinations.
 
 ### The 4-Stage RAG Pipeline
+
+![Hybrid RAG Dense & Sparse Retrieval Pipeline](https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&auto=format&fit=crop&q=80)
 
 1. **Chunking & Preprocessing**:
 Partition technical documents into semantically coherent chunks (e.g. 512 tokens with 50-token overlap).

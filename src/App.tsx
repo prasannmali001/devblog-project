@@ -7,9 +7,12 @@ import { Toast } from './components/Toast';
 import { AuthModal, AuthMode } from './components/AuthModal';
 import { WriteModal } from './components/WriteModal';
 import { ArticleModal } from './components/ArticleModal';
+import { EditArticleModal } from './components/EditArticleModal';
 import { ProfileModal } from './components/ProfileModal';
 import { EditProfileModal } from './components/EditProfileModal';
 import { AnalyticsModal } from './components/AnalyticsModal';
+import { ImageLightboxModal } from './components/ImageLightboxModal';
+import { DevBotChat } from './components/DevBotChat';
 import { Article } from './data/articles';
 import { NotificationItem, UserProfile } from './data/mockSocialData';
 import { supabase, isSupabaseConfigured, mapDbArticleToArticle, DbArticle } from './lib/supabase';
@@ -39,6 +42,8 @@ export const App: React.FC = () => {
     editComment,
     deleteComment,
     updateProfile,
+    updateArticle,
+    deleteArticle,
     markNotificationAsRead,
     markAllNotificationsAsRead,
     getArticleCommentsCount,
@@ -48,6 +53,7 @@ export const App: React.FC = () => {
 
   // Active Modals & Views State
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
+  const [editingArticle, setEditingArticle] = useState<Article | null>(null);
   const [selectedProfile, setSelectedProfile] = useState<UserProfile | null>(null);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
@@ -55,6 +61,7 @@ export const App: React.FC = () => {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<AuthMode>('signin');
   const [authNoticeMessage, setAuthNoticeMessage] = useState<string | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; alt?: string; title?: string } | null>(null);
 
   // Toast Notification State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -154,6 +161,26 @@ export const App: React.FC = () => {
           });
         }
       )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'articles' },
+        (payload) => {
+          const updatedArt = mapDbArticleToArticle(payload.new as DbArticle);
+          setArticlesList((prev) =>
+            prev.map((a) => (a.id === updatedArt.id ? updatedArt : a))
+          );
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'articles' },
+        (payload) => {
+          const deletedId = (payload.old as { id?: string })?.id;
+          if (deletedId) {
+            setArticlesList((prev) => prev.filter((a) => a.id !== deletedId));
+          }
+        }
+      )
       .subscribe();
 
     return () => {
@@ -211,6 +238,27 @@ export const App: React.FC = () => {
     });
     setIsWriteModalOpen(false);
     showToast('Article published successfully!');
+  };
+
+  // Edit Article Handlers
+  const handleOpenEditArticle = (article: Article) => {
+    setEditingArticle(article);
+  };
+
+  const handleSaveEditedArticle = (updatedArticle: Article) => {
+    updateArticle(updatedArticle);
+    if (selectedArticle?.id === updatedArticle.id) {
+      setSelectedArticle(updatedArticle);
+    }
+    setEditingArticle(null);
+  };
+
+  const handleDeleteArticle = (articleId: string, skipRemote = false) => {
+    deleteArticle(articleId, skipRemote);
+    if (selectedArticle?.id === articleId) {
+      setSelectedArticle(null);
+    }
+    setEditingArticle(null);
   };
 
   // Article Reader View Trigger
@@ -313,6 +361,9 @@ export const App: React.FC = () => {
         onClose={() => setSelectedArticle(null)}
         onOpenProfile={handleOpenProfile}
         onOpenAuth={() => handleOpenAuth('signin')}
+        onOpenEditArticle={handleOpenEditArticle}
+        onDeleteArticle={handleDeleteArticle}
+        currentUser={authUser}
         currentProfile={currentProfile}
         isLiked={selectedArticle ? likedArticles.has(selectedArticle.id) : false}
         isBookmarked={selectedArticle ? bookmarkedArticles.has(selectedArticle.id) : false}
@@ -336,10 +387,24 @@ export const App: React.FC = () => {
         isAuthenticated={Boolean(currentUser || !isSupabaseConfigured)}
       />
 
-      {/* 6. Public User Profile Modal */}
+      {/* 6. Edit Article Modal */}
+      {editingArticle && (
+        <EditArticleModal
+          article={editingArticle}
+          isOpen={Boolean(editingArticle)}
+          onClose={() => setEditingArticle(null)}
+          onSave={handleSaveEditedArticle}
+          onDelete={handleDeleteArticle}
+          onShowToast={showToast}
+          onOpenLightbox={(url, title) => setLightboxImage({ url, title })}
+        />
+      )}
+
+      {/* 7. Public User Profile Modal */}
       {selectedProfile && (
         <ProfileModal
           profile={selectedProfile}
+          currentUser={authUser}
           isOpen={Boolean(selectedProfile)}
           onClose={() => setSelectedProfile(null)}
           isOwnProfile={
@@ -353,6 +418,8 @@ export const App: React.FC = () => {
           userArticles={selectedProfileArticles}
           bookmarkedArticlesList={bookmarkedArticlesList}
           onOpenArticle={handleOpenArticle}
+          onOpenEditArticle={handleOpenEditArticle}
+          onDeleteArticle={handleDeleteArticle}
           onRemoveBookmark={toggleBookmark}
           onOpenAuth={() => handleOpenAuth('signin')}
           showToast={showToast}
@@ -360,7 +427,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* 7. Edit Profile Modal */}
+      {/* 8. Edit Profile Modal */}
       <EditProfileModal
         isOpen={isEditProfileOpen}
         onClose={() => setIsEditProfileOpen(false)}
@@ -369,7 +436,7 @@ export const App: React.FC = () => {
         showToast={showToast}
       />
 
-      {/* 8. Writer Analytics Dashboard Modal */}
+      {/* 9. Writer Analytics Dashboard Modal */}
       <AnalyticsModal
         isOpen={isAnalyticsOpen}
         onClose={() => setIsAnalyticsOpen(false)}
@@ -377,10 +444,11 @@ export const App: React.FC = () => {
         analyticsData={authorAnalytics}
         getArticleCommentsCount={getArticleCommentsCount}
         onOpenArticle={handleOpenArticle}
+        onOpenEditArticle={handleOpenEditArticle}
         onOpenWrite={handleOpenWrite}
       />
 
-      {/* 9. Interactive Write & Publish Modal (Refined: No manual read time, locked author) */}
+      {/* 10. Interactive Write & Publish Modal */}
       <WriteModal
         isOpen={isWriteModalOpen}
         currentUser={authUser}
@@ -388,9 +456,11 @@ export const App: React.FC = () => {
         onClose={() => setIsWriteModalOpen(false)}
         onPublish={handlePublishArticle}
         onError={(err) => showToast(err)}
+        onShowToast={showToast}
+        onOpenLightbox={(url, title) => setLightboxImage({ url, title })}
       />
 
-      {/* 10. Interactive Authentication Modal */}
+      {/* 11. Interactive Authentication Modal */}
       <AuthModal
         isOpen={isAuthModalOpen}
         initialMode={authInitialMode}
@@ -402,8 +472,22 @@ export const App: React.FC = () => {
         onSuccess={handleAuthSuccess}
       />
 
-      {/* 11. Notification Toast */}
+      {/* 12. Global Lightbox Modal */}
+      {lightboxImage && (
+        <ImageLightboxModal
+          isOpen={Boolean(lightboxImage)}
+          onClose={() => setLightboxImage(null)}
+          imageUrl={lightboxImage.url}
+          altText={lightboxImage.alt}
+          title={lightboxImage.title}
+        />
+      )}
+
+      {/* 13. Notification Toast */}
       <Toast message={toastMessage} onClose={handleCloseToast} />
+
+      {/* 14. Interactive DevBot AI Assistant Widget */}
+      <DevBotChat />
     </div>
   );
 };

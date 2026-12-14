@@ -39,6 +39,7 @@ export const ArticleGrid: React.FC<ArticleGridProps> = ({
   isAuthenticated,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
   // Filter articles based on category and expanded search query
   const filteredArticles = articles.filter((article) => {
@@ -121,6 +122,11 @@ export const ArticleGrid: React.FC<ArticleGridProps> = ({
               const isLiked = likedArticles.has(article.id);
               const isBookmarked = bookmarkedArticles.has(article.id);
               const commentsCount = getArticleCommentsCount(article.id);
+              const coverUrl = article.cover_image || article.thumbnail;
+              const coverKey = `${article.id}:${coverUrl || ''}`;
+              const hasValidCover = Boolean(
+                coverUrl && !coverUrl.startsWith('blob:') && !failedCovers[coverKey]
+              );
 
               return (
                 <article
@@ -132,12 +138,29 @@ export const ArticleGrid: React.FC<ArticleGridProps> = ({
                     onClick={() => onOpenArticle(article)}
                     className="relative h-48 w-full bg-slate-100 overflow-hidden cursor-pointer"
                   >
-                    <img
-                      src={article.cover_image || article.thumbnail}
-                      alt={article.title}
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      loading="lazy"
-                    />
+                    {hasValidCover ? (
+                      <img
+                        src={coverUrl}
+                        alt={article.title}
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        loading="lazy"
+                        onError={() =>
+                          setFailedCovers((prev) => ({
+                            ...prev,
+                            [coverKey]: true,
+                          }))
+                        }
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-blue-600 via-indigo-600 to-slate-900 px-4 pb-4 pt-12 flex flex-col justify-end text-white">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-blue-200">
+                          {article.category}
+                        </span>
+                        <p className="text-sm font-bold leading-snug line-clamp-2 mt-1">
+                          {article.title}
+                        </p>
+                      </div>
+                    )}
                     
                     {/* Category Tag Badge */}
                     <div className="absolute top-3 left-3">
